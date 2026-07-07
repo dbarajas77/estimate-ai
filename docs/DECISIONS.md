@@ -68,6 +68,17 @@
 - **Current state (2026-07-07):** 7 marketing renders (W1–W7) reviewed as inline chat references only; none persisted as files yet. W8, W9 and app Screens 01–15 have no render. `docs/renders/` holds only `.gitkeep`.
 - **Affects:** Phase 2 sign-off gate.
 
+## D10 — Status tints: bake computed hexes into tokens as named tokens
+- **Date:** 2026-07-07 · **Status:** FINAL · **Origin:** Phase 1 review
+- **Ruling:** The `color-mix`-derived status/selection tints are approved. Bake the **computed hex results** into `tokens.css` as named tokens (e.g. `--color-approve-tint`, `--color-flag-tint`, brass "sent" tint, etc.) so the marketing site (`site/css/tokens.css`, Phase 8) can consume **identical hexes** without duplicating `color-mix` logic.
+- **Computed values (sRGB mix over white):** brass/sent `#F6EFE5` · approve/paid/accepted `#E2EDE6` · flag/overdue `#F8E7E6` · steel/draft `#ECECEA` · forest `#E9EBEA`.
+- **Affects:** `app/src/styles/tokens.css` (and the future `site/css/tokens.css`).
+
+## D11 — DocShell logo: accept a `logoSrc` prop, TreePine fallback
+- **Date:** 2026-07-07 · **Status:** FINAL · **Origin:** Phase 1 review
+- **Ruling:** The `TreePine` emblem is a **demo-company placeholder only**. Real logos come from `company_profiles.logo_url` in Phase 3. `DocShell` must already accept a `logoSrc?` prop and render it when present, falling back to `TreePine` when absent/empty.
+- **Affects:** `app/src/components/DocShell.tsx` now; wired to live `logo_url` in Phase 3.
+
 ---
 
-*Decision log v1 — 9 rulings recorded 2026-07-07. Append new rulings below with the next Dn number; never renumber or edit a prior ruling in place — supersede it with a new dated entry.*
+*Decision log v1 — 11 rulings recorded 2026-07-07. Append new rulings below with the next Dn number; never renumber or edit a prior ruling in place — supersede it with a new dated entry.*

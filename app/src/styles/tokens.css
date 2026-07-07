@@ -27,12 +27,15 @@
   --color-forest-press: #16281F;
   --color-brass-press: #B4863F;
 
-  /* ---- Status + selection tints (derived from base tokens, not new hexes) ---- */
-  --color-brass-tint: color-mix(in srgb, var(--color-brass) 16%, var(--color-white));
-  --color-approve-tint: color-mix(in srgb, var(--color-approve) 14%, var(--color-white));
-  --color-flag-tint: color-mix(in srgb, var(--color-flag) 12%, var(--color-white));
-  --color-steel-tint: color-mix(in srgb, var(--color-steel) 14%, var(--color-white));
-  --color-forest-tint: color-mix(in srgb, var(--color-forest) 10%, var(--color-white));
+  /* ---- Status + selection tints (D10: baked hexes so site/ copies identically) ----
+     Computed as sRGB mix over white. Status mapping:
+       brass-tint  = Sent      approve-tint = Paid/Accepted
+       flag-tint   = Overdue   steel-tint   = Draft   forest-tint = selected fills */
+  --color-brass-tint: #F6EFE5;   /* was color-mix(brass 16%, white) */
+  --color-approve-tint: #E2EDE6; /* was color-mix(approve 14%, white) */
+  --color-flag-tint: #F8E7E6;    /* was color-mix(flag 12%, white) */
+  --color-steel-tint: #ECECEA;   /* was color-mix(steel 14%, white) */
+  --color-forest-tint: #E9EBEA;  /* was color-mix(forest 10%, white) */
 
   /* ---- On-dark variants (for pine capture/generating screens) ---- */
   --color-on-dark: #F6F2EA;

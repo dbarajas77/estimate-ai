@@ -17,6 +17,8 @@ interface Totals {
 
 interface DocShellProps {
   company: Company
+  /** Real logos come from company_profiles.logo_url (Phase 3); TreePine is fallback (D11). */
+  logoSrc?: string
   docType: string
   number: string
   date: string
@@ -33,6 +35,7 @@ interface DocShellProps {
 // date, body, totals block, footer terms. Business paper, not app chrome.
 export function DocShell({
   company,
+  logoSrc,
   docType,
   number,
   date,
@@ -50,9 +53,17 @@ export function DocShell({
       {/* Company header */}
       <header className="flex items-start justify-between gap-3 border-b border-line pb-4">
         <div className="flex items-start gap-2.5">
-          <span className="mt-0.5 grid h-9 w-9 place-items-center rounded-input bg-forest-tint text-forest">
-            <TreePine size={20} strokeWidth={1.75} />
-          </span>
+          {logoSrc ? (
+            <img
+              src={logoSrc}
+              alt={`${company.name} logo`}
+              className="mt-0.5 h-9 w-9 rounded-input object-cover"
+            />
+          ) : (
+            <span className="mt-0.5 grid h-9 w-9 place-items-center rounded-input bg-forest-tint text-forest">
+              <TreePine size={20} strokeWidth={1.75} />
+            </span>
+          )}
           <div>
             <h3 className="font-display text-body-lg font-bold tracking-wide text-charcoal">
               {company.name}
