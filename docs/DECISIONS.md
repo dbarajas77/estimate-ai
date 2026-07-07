@@ -79,6 +79,15 @@
 - **Ruling:** The `TreePine` emblem is a **demo-company placeholder only**. Real logos come from `company_profiles.logo_url` in Phase 3. `DocShell` must already accept a `logoSrc?` prop and render it when present, falling back to `TreePine` when absent/empty.
 - **Affects:** `app/src/components/DocShell.tsx` now; wired to live `logo_url` in Phase 3.
 
+## D12 — Phase 2 visual gate rulings (judgment calls 1–9)
+- **Date:** 2026-07-07 · **Status:** FINAL · **Origin:** Phase 2 visual gate review
+- **Ruling (approved as-is):**
+  1. Scope items 1, 2, 4, 6, 8, 9 — correct for Phase 2; no change.
+  2. `/upgrade` stays a **full-screen route** (not a portal overlay). **✕ must return to the exact previous location** via router location state (`navigate(-1)` or equivalent) — **never** hard-route to `/home`.
+  3. Dev frame `max-w-[430px]` is fine; layout must remain **fluid and correct at 390px** with nothing clipping before Phase 3.
+  4. **Generating failure state is in scope for Phase 2** (Master Spec §4.5): pure UI — headline "Couldn't build that one.", error detail, **"Try again"** and **"Edit transcript"** buttons; **"Edit transcript"** routes to `/capture/:module` with transcript intact via location state. Build behind the same **dev toggle pattern** as Home empty-state. Failure UX is product surface, not backend garnish.
+- **Affects:** `screens/Generating.tsx`, `screens/Capture.tsx` (transcript round-trip), `screens/Upgrade.tsx` (✕ dismiss), `App.tsx` frame width QA at 390px.
+
 ---
 
-*Decision log v1 — 11 rulings recorded 2026-07-07. Append new rulings below with the next Dn number; never renumber or edit a prior ruling in place — supersede it with a new dated entry.*
+*Decision log v1 — 12 rulings recorded 2026-07-07. Append new rulings below with the next Dn number; never renumber or edit a prior ruling in place — supersede it with a new dated entry.*

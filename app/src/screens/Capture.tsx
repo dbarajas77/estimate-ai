@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Camera, ChevronDown, Plus, X } from 'lucide-react'
 import { MicButton } from '../components/MicButton'
 import { Waveform } from '../components/Waveform'
@@ -19,20 +19,33 @@ const PHOTO_TILES = ['#4a5d4f', '#6b5744', '#3f4a55', '#5a4f3f']
 
 // Screen 05 (+ 14 inspection). Master Spec §4.4. Dark pine screen (D2).
 // Fake recording only — Web Speech wiring is Phase 4.
+type CaptureRestoreState = {
+  transcript?: string
+  resumeReview?: boolean
+}
+
 export default function Capture() {
   const { module } = useParams<{ module: string }>()
   const nav = useNavigate()
+  const loc = useLocation()
+  const restore = (loc.state ?? {}) as CaptureRestoreState
   const key = (module as ModuleKey) in MODULES ? (module as ModuleKey) : 'estimate'
   const cfg = MODULES[key]
 
-  const [phase, setPhase] = useState<Phase>('idle')
+  const [phase, setPhase] = useState<Phase>(restore.resumeReview ? 'review' : 'idle')
   const [seconds, setSeconds] = useState(0)
-  const [transcript, setTranscript] = useState('')
+  const [transcript, setTranscript] = useState(restore.transcript ?? '')
   const [details, setDetails] = useState(false)
   const [typing, setTyping] = useState(false)
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const script = cfg.hints[0]
+
+  useEffect(() => {
+    if (!restore.resumeReview) return
+    nav(loc.pathname, { replace: true, state: {} })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-time restore cleanup
+  }, [])
 
   useEffect(() => {
     if (phase !== 'recording') return
@@ -56,7 +69,7 @@ export default function Capture() {
     setPhase('recording')
   }
   const stop = () => setPhase('review')
-  const build = () => nav('/generating', { state: { module: key, docId: 'miller-1' } })
+  const build = () => nav('/generating', { state: { module: key, docId: 'miller-1', transcript } })
 
   return (
     <div className="flex min-h-screen flex-col bg-pine text-on-dark">
