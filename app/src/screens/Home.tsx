@@ -5,28 +5,37 @@ import { TabScaffold } from '../layout/TabScaffold'
 import { JobCard } from '../components/JobCard'
 import { StatusPill } from '../components/StatusPill'
 import { ASK_AI_CARD, HOME_MODULE_ORDER, MODULES } from '../config/modules'
-import { COMPANY_PROFILE, HISTORY_ROWS } from '../lib/mock'
+import { useProfile } from '../hooks/useProfile'
+import { firstName, planLabel } from '../lib/database.types'
+import { HISTORY_ROWS } from '../lib/mock'
 import { money } from '../lib/cn'
 
-// Screen 04 (+ 15 empty state). Master Spec §4.3.
+// Screen 04 (+ 15 empty state). Master Spec §4.3. Header uses live company_profiles.
 export default function Home() {
   const nav = useNavigate()
+  const { data: profile, isLoading } = useProfile()
   const [empty, setEmpty] = useState(false)
   const recent = HISTORY_ROWS.slice(0, 3)
-  const p = COMPANY_PROFILE
+  const greeting = firstName(profile)
 
   return (
     <TabScaffold active="home">
-      {/* Header */}
       <header className="flex items-center gap-3 px-4 pt-5">
-        <span className="grid h-9 w-9 place-items-center rounded-full bg-forest-tint text-forest">
-          <TreePine size={20} strokeWidth={1.75} />
+        {profile?.logo_url ? (
+          <img src={profile.logo_url} alt="" className="h-9 w-9 rounded-full object-cover" />
+        ) : (
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-forest-tint text-forest">
+            <TreePine size={20} strokeWidth={1.75} />
+          </span>
+        )}
+        <span className="flex-1 truncate font-display text-body-lg font-bold text-charcoal">
+          {isLoading ? '…' : profile?.company_name ?? 'Your company'}
         </span>
-        <span className="flex-1 truncate font-display text-body-lg font-bold text-charcoal">{p.name}</span>
-        <span className="rounded-full bg-brass-tint px-2.5 py-1 text-caption font-semibold text-brass-press">
-          {p.plan === 'pro' ? 'Pro' : `Free · ${p.quota - p.docsUsed} left`}
-        </span>
-        {/* dev-only empty-state toggle */}
+        {profile && (
+          <span className="rounded-full bg-brass-tint px-2.5 py-1 text-caption font-semibold text-brass-press">
+            {planLabel(profile)}
+          </span>
+        )}
         <button
           type="button"
           onClick={() => setEmpty((v) => !v)}
@@ -37,10 +46,9 @@ export default function Home() {
       </header>
 
       <h1 className="px-4 pb-4 pt-4 font-display text-screen font-bold text-charcoal">
-        What do you need, Dan?
+        What do you need, {greeting}?
       </h1>
 
-      {/* Job card grid */}
       <div className="grid grid-cols-2 gap-3 px-4">
         {HOME_MODULE_ORDER.map((key) => {
           const m = MODULES[key]
@@ -63,7 +71,6 @@ export default function Home() {
         />
       </div>
 
-      {/* Recent */}
       <section className="px-4 pb-4 pt-6">
         <h2 className="label-caps mb-2 text-caption font-bold tracking-widest text-steel">Recent</h2>
         {empty ? (
