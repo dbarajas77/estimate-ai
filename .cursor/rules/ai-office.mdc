@@ -1,0 +1,39 @@
+# AI Office project rules
+
+## Modes
+Every task starts tagged RECON or BUILD. RECON = read and report, change nothing.
+BUILD = implement exactly the scoped change. Never drift between them.
+
+## Source-of-truth hierarchy
+1. docs/AI_OFFICE_MASTER_SPEC.md      — behavior, backend, schemas
+2. docs/renders/*.png                  — visual truth for the screen being built
+3. docs/*RENDER_PACK.md                — written description of each screen
+4. AI_OFFICE_CURSOR_HANDOFF (this repo's blueprint) — routes, structure, wiring
+Spec wins on behavior. Image wins on look. Blueprint wins on structure.
+
+## The Two-Surface Rule
+site/ = static HTML marketing. app/ = React SPA. NEVER create marketing pages as
+React routes. NEVER add React to site/. If asked to edit a page, first state which
+surface it lives on and its exact file path.
+
+## Live-vs-dead discipline
+Before editing any file, confirm it is imported/served (trace the import chain or
+the deploy config). If a file appears orphaned, STOP and report — do not patch it.
+
+## Design tokens
+All colors/fonts/radii come from tokens.css / Tailwind config. Never hardcode a
+hex value in a component. If a needed token is missing, add it to tokens first.
+
+## Backend rules
+- Anthropic + Stripe keys exist ONLY in Edge Function env. Never in app/ or site/.
+- Every table has RLS; every new query gets checked against policies.
+- All AI responses zod-validated server-side; retry once, then fail gracefully.
+- Quota is enforced server-side in generate-document; client checks are cosmetic.
+
+## Style
+Mobile-first (390px), 56px+ touch targets, no gradients, no glassmorphism.
+Dark screens (#14231C) ONLY for capture and generating routes.
+
+## Communication
+Terse. Single-step instructions. Front-load any warning about breaking changes
+BEFORE making them. Never present option menus when one answer is clearly right.
