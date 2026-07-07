@@ -1,0 +1,80 @@
+@import './styles/tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-bone);
+    color: var(--color-charcoal);
+    font-family: var(--font-body);
+    font-size: var(--text-body-lg);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    color: var(--color-charcoal);
+    margin: 0;
+  }
+
+  /* All numeric/money data uses tabular mono figures by default */
+  .font-mono,
+  [data-mono] {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+  }
+
+  button {
+    font-family: var(--font-body);
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brass);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  /* Uppercase micro-labels (Barlow-style all-caps replaced by Roboto Slab per D1) */
+  .label-caps {
+    font-family: var(--font-display);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .motion-safe-only {
+      animation: none !important;
+    }
+  }
+}
+
+/* MicButton waveform bars */
+@keyframes wave {
+  0%, 100% { transform: scaleY(0.32); }
+  50% { transform: scaleY(1); }
+}
+@keyframes micFade {
+  0%, 100% { opacity: 0.1; }
+  50% { opacity: 0.35; }
+}
+
+/* Reduced motion: pulse rings fade only (no expand), waveform holds still — Master Spec §2.4 */
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-ring {
+    animation: micFade 1.6s ease-in-out infinite !important;
+  }
+  .wave-bar {
+    animation: none !important;
+  }
+}

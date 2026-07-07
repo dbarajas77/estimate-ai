@@ -1,0 +1,76 @@
+/* =========================================================================
+   AI OFFICE — DESIGN TOKENS  ("The Crew" aesthetic)
+   Single source of truth for color / type / radius / elevation.
+   Authority: DECISIONS.md D1 (palette + type) and D2 (dark screens = #14231C).
+   Master Spec §2 "Paper & Iron" is SUPERSEDED for visuals.
+   NEVER hardcode a hex in a component — add/derive it here first.
+   NOTE (Two-Surface Rule): this file is the canonical token source. In Phase 8
+   the marketing site gets site/css/tokens.css copied from here, kept in sync.
+   ========================================================================= */
+
+:root {
+  /* ---- Core palette (D1) ---- */
+  --color-forest: #1E3A2E;   /* primary: buttons, active states, headers */
+  --color-brass: #C89B5A;    /* accent: icons, highlights, waveform (sparingly) */
+  --color-bone: #F6F2EA;     /* app background (warm document white) */
+  --color-white: #FFFFFF;    /* cards, sheets, document previews */
+  --color-charcoal: #2B2B28; /* primary text */
+  --color-steel: #7A756A;    /* secondary text, captions, placeholders */
+  --color-line: #E6DFD2;     /* hairline borders, dividers */
+  --color-pine: #14231C;     /* dark screens: capture + generating ONLY (D2) */
+
+  /* ---- Status ---- */
+  --color-approve: #2E7D4F;  /* success / sent / paid / accepted */
+  --color-flag: #C6362B;     /* errors / destructive / overdue */
+
+  /* ---- Pressed / hover derivations ---- */
+  --color-forest-press: #16281F;
+  --color-brass-press: #B4863F;
+
+  /* ---- Status + selection tints (derived from base tokens, not new hexes) ---- */
+  --color-brass-tint: color-mix(in srgb, var(--color-brass) 16%, var(--color-white));
+  --color-approve-tint: color-mix(in srgb, var(--color-approve) 14%, var(--color-white));
+  --color-flag-tint: color-mix(in srgb, var(--color-flag) 12%, var(--color-white));
+  --color-steel-tint: color-mix(in srgb, var(--color-steel) 14%, var(--color-white));
+  --color-forest-tint: color-mix(in srgb, var(--color-forest) 10%, var(--color-white));
+
+  /* ---- On-dark variants (for pine capture/generating screens) ---- */
+  --color-on-dark: #F6F2EA;
+  --color-on-dark-soft: #9DB0A2; /* muted sage for secondary text on pine */
+
+  /* ---- Typography (D1) ---- */
+  --font-display: 'Roboto Slab', Georgia, 'Times New Roman', serif;
+  --font-body: 'Source Sans 3', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  /* Type scale (px) — Master Spec §2.2 */
+  --text-caption: 13px;
+  --text-body: 15px;
+  --text-body-lg: 17px;   /* also button label size */
+  --text-section: 22px;
+  --text-screen: 28px;
+  --text-display: 40px;
+
+  /* ---- Radius — Blueprint §5 (10 / 14 / 16 / 20) ---- */
+  --radius-input: 10px;   /* inputs + buttons */
+  --radius-card: 14px;    /* inner / compact cards */
+  --radius-lg: 16px;      /* primary card language (matches renders) */
+  --radius-sheet: 20px;   /* bottom sheets + modals */
+  --radius-full: 9999px;  /* mic button, pills */
+
+  /* ---- Elevation — Master Spec §2.3 (paper = edges, minimal shadow) ---- */
+  --shadow-card: 0 1px 3px rgba(25, 27, 32, 0.08);
+  --shadow-sheet: 0 12px 40px rgba(25, 27, 32, 0.18);
+
+  /* ---- Motion ---- */
+  --dur-tap: 150ms;
+  --dur-sheet: 250ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ---- Overlay scrim (pine-based, per D2) ---- */
+  --scrim: rgba(20, 35, 28, 0.5);
+
+  /* ---- Layout ---- */
+  --gutter: 16px;
+  --touch-min: 56px; /* minimum interactive height */
+}
