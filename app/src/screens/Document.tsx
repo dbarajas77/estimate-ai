@@ -223,6 +223,9 @@ export default function Document() {
             }
             terms={isInvoiceContent(content) ? content.due_terms : content.terms}
           >
+            {isInvoiceContent(content) && content.job_summary ? (
+              <p className="mb-4 text-body text-charcoal">{content.job_summary}</p>
+            ) : null}
             {lineItems.map((li) => (
               <LineItemRow key={li.id} item={li} onClick={() => openEdit(li)} />
             ))}

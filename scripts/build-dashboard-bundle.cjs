@@ -2,7 +2,7 @@ const fs = require('fs')
 
 function stripImportsAndExports(src) {
   return src
-    .replace(/^import[^\n]*\n/gm, '')
+    .replace(/^import\s[\s\S]*?from\s+['"][^'"]+['"]\s*;?\s*\n/gm, '')
     .replace(/^export /gm, '')
 }
 

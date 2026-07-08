@@ -6,9 +6,6 @@ import { createClient } from 'npm:@supabase/supabase-js@2.49.1'
 import { z } from 'npm:zod@3.23.8'
 
 // ── estimate-math ──────────────────────────────────────────────────────────
-type LineItemType = 'labor' | 'material' | 'other'
-
-
 
 function roundMoney(n: number): number {
   return Math.round(n * 100) / 100
@@ -30,7 +27,6 @@ function computeEstimateTotals(
 
 
 // ── estimate-schema ────────────────────────────────────────────────────────
-
 const estimateLineItemSchema = z.object({
   description: z.string(),
   qty: z.number(),
@@ -112,7 +108,6 @@ function parseJsonFromModel(text: string): unknown {
 
 
 // ── invoice-schema ─────────────────────────────────────────────────────────
-
 const invoiceLineItemSchema = z.object({
   description: z.string(),
   qty: z.number(),
@@ -264,7 +259,6 @@ function buildEstimateUserMessage(
 
 
 // ── invoice.v1 prompt ────────────────────────────────────────────────────
-
 function buildInvoiceSystemPrompt(profile: CompanyProfileRow): string {
   return `You are a document generator for US trade contractors. Output ONLY valid JSON — no markdown, no prose, no code fences.
 
@@ -322,22 +316,6 @@ function buildInvoiceUserMessage(
 
 
 // ── handler ────────────────────────────────────────────────────────────────
-  estimateAiOutputSchema,
-  normalizeEstimateOutput,
-  parseJsonFromModel,
-} from '../_shared/estimate-schema.ts'
-  invoiceAiOutputSchema,
-  normalizeInvoiceOutput,
-} from '../_shared/invoice-schema.ts'
-  buildEstimateSystemPrompt,
-  buildEstimateUserMessage,
-  type CompanyProfileRow,
-  type CustomerInput,
-} from './prompts/estimate.v1.ts'
-  buildInvoiceSystemPrompt,
-  buildInvoiceUserMessage,
-} from './prompts/invoice.v1.ts'
-
 const FREE_QUOTA = 3
 const MODEL = 'claude-sonnet-4-6'
 const SUPPORTED_MODULES = new Set(['estimate', 'invoice'])
