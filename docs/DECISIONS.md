@@ -97,4 +97,19 @@
 
 ---
 
-*Decision log — 13 rulings recorded. Append new rulings below with the next Dn number; never renumber or edit a prior ruling in place — supersede it with a new dated entry.*
+## D14 — Phase 5 step 1 judgment calls (INVOICE module)
+- **Date:** 2026-07-08 · **Status:** FINAL · **Origin:** Phase 5 step 1 build
+- **Ruling:** Invoice module ships with the following judgment calls:
+  1. **Shared counter:** `company_profiles.next_invoice_number` is the single sequence. Estimates display `ESTIMATE #N` without incrementing (D13). Invoices call `claim_next_invoice_number()` which atomically returns N and sets the counter to N+1.
+  2. **Number consumed on successful AI parse:** The invoice number is claimed after zod validation passes, before the `documents` insert. A failed insert after claim skips that number — acceptable for v1; no rollback.
+  3. **Invoice-only capture flow:** Same Capture → Generating → Document pipeline as estimates. Invoice has a single **Invoice** tab (no Scope/Email bundle). Send/PDF/Copy remain stubs until Phase 5 steps 4–5.
+  4. **Generating copy:** Invoice uses its own progress steps ("Calculating totals", "Formatting your invoice"); estimates keep the Phase 4 steps.
+  5. **Deposit / due terms:** Set by AI from transcript + company profile. No inline deposit editor in v1 — line items remain editable; deposit recalculates on save only if content JSON is patched server-side (client `recalculateInvoiceContent` preserves `deposit_received`).
+  6. **job_summary:** Rendered above line items on the invoice DocShell when present.
+  7. **Create from estimate:** Deferred — not in step 1 scope (requires accepted-estimate status workflow).
+  8. **Deploy:** Operator applies migration `002_claim_invoice_number.sql`, then deploys `generate-document` (CLI multi-file or regenerated `dashboard-index.ts` single-file bundle). Secret: `ANTHROPIC_API_KEY`.
+- **Affects:** `supabase/functions/generate-document/`, `supabase/migrations/002_claim_invoice_number.sql`, `screens/{Capture,Generating,Document}.tsx`, `app/src/lib/schemas/invoice.ts`, `scripts/build-dashboard-bundle.cjs`.
+
+---
+
+*Decision log — 14 rulings recorded. Append new rulings below with the next Dn number; never renumber or edit a prior ruling in place — supersede it with a new dated entry.*

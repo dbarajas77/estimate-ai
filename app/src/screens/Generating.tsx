@@ -10,7 +10,8 @@ import { profileQueryKey } from '../hooks/useProfile'
 import { clearCaptureDraft } from '../lib/capture-storage'
 import { cn } from '../lib/cn'
 
-const STEPS = ['Read the job', 'Priced materials', 'Writing the scope', 'Formatting your document']
+const ESTIMATE_STEPS = ['Read the job', 'Priced materials', 'Writing the scope', 'Formatting your document']
+const INVOICE_STEPS = ['Read the job', 'Priced materials', 'Calculating totals', 'Formatting your invoice']
 
 type GeneratingState = {
   module?: ModuleKey
@@ -28,6 +29,7 @@ export default function Generating() {
   const transcript = state.transcript ?? ''
   const customer = state.customer
   const label = MODULES[module]?.label.toLowerCase() ?? 'document'
+  const steps = module === 'invoice' ? INVOICE_STEPS : ESTIMATE_STEPS
   const [active, setActive] = useState(0)
   const [failed, setFailed] = useState(false)
   const [errorDetail, setErrorDetail] = useState('')
@@ -42,7 +44,7 @@ export default function Generating() {
       return
     }
 
-    const stepTimer = setInterval(() => setActive((a) => Math.min(a + 1, STEPS.length - 1)), 1200)
+    const stepTimer = setInterval(() => setActive((a) => Math.min(a + 1, steps.length - 1)), 1200)
 
     const run = async () => {
       if (ran.current) return
@@ -70,7 +72,7 @@ export default function Generating() {
     void run()
 
     return () => clearInterval(stepTimer)
-  }, [failed, retryKey, module, transcript, customer, nav, qc, loc.search])
+  }, [failed, retryKey, module, transcript, customer, nav, qc, loc.search, steps.length])
 
   const tryAgain = () => {
     ran.current = false
@@ -105,11 +107,11 @@ export default function Generating() {
       <div className="mb-8 h-0.5 w-full max-w-[240px] overflow-hidden rounded-full bg-white/10">
         <div
           className="h-full rounded-full bg-brass transition-all duration-700 ease-out"
-          style={{ width: `${((active + 1) / STEPS.length) * 100}%` }}
+          style={{ width: `${((active + 1) / steps.length) * 100}%` }}
         />
       </div>
       <div className="space-y-2">
-        {STEPS.map((s, i) => (
+        {steps.map((s, i) => (
           <p
             key={s}
             className={cn(
