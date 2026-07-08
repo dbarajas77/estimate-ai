@@ -4,7 +4,7 @@ import { Search, TreePine } from 'lucide-react'
 import { TabScaffold } from '../layout/TabScaffold'
 import { StatusPill } from '../components/StatusPill'
 import { MODULES } from '../config/modules'
-import { HISTORY_ROWS } from '../lib/mock'
+import { useDocuments } from '../hooks/useDocuments'
 import { cn, money } from '../lib/cn'
 
 const FILTERS = ['All', 'Estimates', 'Invoices', 'Proposals', 'Contracts', 'Reports', 'Emails'] as const
@@ -18,27 +18,33 @@ const FILTER_TYPE: Record<string, string | null> = {
   Emails: 'email',
 }
 
-// Screen 10. Master Spec §4.7.
+function monthLabel(iso: string) {
+  return new Date(iso).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }).toUpperCase()
+}
+
 export default function History() {
   const nav = useNavigate()
+  const { data: documents = [], isLoading } = useDocuments()
   const [filter, setFilter] = useState<string>('All')
   const [q, setQ] = useState('')
 
   const rows = useMemo(() => {
     const type = FILTER_TYPE[filter]
-    return HISTORY_ROWS.filter((r) => (!type || r.docType === type))
+    return documents
+      .filter((r) => !type || r.doc_type === type)
       .filter((r) => {
         const s = q.trim().toLowerCase()
-        return !s || r.title.toLowerCase().includes(s) || r.customer.toLowerCase().includes(s)
+        return !s || (r.title ?? '').toLowerCase().includes(s) || (r.customer_name ?? '').toLowerCase().includes(s)
       })
-  }, [filter, q])
+  }, [documents, filter, q])
 
   const months = useMemo(() => {
     const map = new Map<string, typeof rows>()
     rows.forEach((r) => {
-      const arr = map.get(r.month) ?? []
+      const m = monthLabel(r.created_at)
+      const arr = map.get(m) ?? []
       arr.push(r)
-      map.set(r.month, arr)
+      map.set(m, arr)
     })
     return [...map.entries()]
   }, [rows])
@@ -74,13 +80,14 @@ export default function History() {
       </div>
 
       <div className="px-4 pt-4">
-        {months.length === 0 && <p className="py-10 text-center text-body text-steel">No documents match.</p>}
+        {isLoading && <p className="py-10 text-center text-body text-steel">Loading…</p>}
+        {!isLoading && months.length === 0 && <p className="py-10 text-center text-body text-steel">No documents match.</p>}
         {months.map(([month, list]) => (
           <div key={month} className="mb-5">
             <p className="label-caps mb-2 text-caption font-bold tracking-widest text-steel">{month}</p>
             <div className="overflow-hidden rounded-lg border border-line bg-paper">
               {list.map((r) => {
-                const Icon = MODULES[r.docType as keyof typeof MODULES]?.icon ?? TreePine
+                const Icon = MODULES[r.doc_type as keyof typeof MODULES]?.icon ?? TreePine
                 return (
                   <button
                     key={r.id}
@@ -91,11 +98,11 @@ export default function History() {
                     <Icon size={22} strokeWidth={1.75} className="shrink-0 text-brass" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-body text-charcoal">{r.title}</span>
-                      <span className="block truncate text-caption text-steel">{r.customer}</span>
+                      <span className="block truncate text-caption text-steel">{r.customer_name}</span>
                     </span>
                     <span className="flex shrink-0 flex-col items-end gap-1">
                       {r.amount != null && <span className="font-mono text-body text-charcoal" data-mono>{money(r.amount)}</span>}
-                      <StatusPill status={r.status} />
+                      <StatusPill status={r.status as 'draft'} />
                     </span>
                   </button>
                 )
