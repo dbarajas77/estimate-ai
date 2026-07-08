@@ -88,6 +88,13 @@
   4. **Generating failure state is in scope for Phase 2** (Master Spec §4.5): pure UI — headline "Couldn't build that one.", error detail, **"Try again"** and **"Edit transcript"** buttons; **"Edit transcript"** routes to `/capture/:module` with transcript intact via location state. Build behind the same **dev toggle pattern** as Home empty-state. Failure UX is product surface, not backend garnish.
 - **Affects:** `screens/Generating.tsx`, `screens/Capture.tsx` (transcript round-trip), `screens/Upgrade.tsx` (✕ dismiss), `App.tsx` frame width QA at 390px.
 
+## D13 — Phase 4 judgment calls (ESTIMATE core loop)
+- **Date:** 2026-07-08 · **Status:** FINAL · **Origin:** Phase 4 review (accepted pending operator phone test)
+- **Ruling:** All Phase 4 judgment calls (1–12) approved as implemented. Notable confirm:
+  - **#11 — User-saved line item clears `estimated`:** When the contractor saves a line item in the editor sheet, set `estimated: false`. The dotted-brass underline and "AI estimate — verify" tag disappear — that is the **verify-and-confirm** behavior Master Spec §5 universal rules intend. A human-owned number is no longer flagged.
+- **Other approved calls (summary):** Estimate-only scope in Phase 4 · `claude-sonnet-4-6` · shared `estimate-math.ts` + duplicated zod in app/edge · 402 at free quota 3/mo · `usage_events` via service role · estimate # from `next_invoice_number` without increment until invoice module · Web Speech with type fallback · `localStorage` capture draft (not Zustand) · Send/PDF/touch-up remain stubs · `?dev=failure` on `/generating` in DEV only · operator deploys `generate-document` via CLI · secret name `ANTHROPIC_API_KEY`.
+- **Affects:** `supabase/functions/generate-document/`, `shared/estimate-math.ts`, `screens/Capture.tsx`, `screens/Generating.tsx`, `screens/Document.tsx`, `screens/Home.tsx`, `screens/History.tsx`.
+
 ---
 
-*Decision log v1 — 12 rulings recorded 2026-07-07. Append new rulings below with the next Dn number; never renumber or edit a prior ruling in place — supersede it with a new dated entry.*
+*Decision log — 13 rulings recorded. Append new rulings below with the next Dn number; never renumber or edit a prior ruling in place — supersede it with a new dated entry.*
