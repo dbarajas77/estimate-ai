@@ -5,14 +5,23 @@ import {
   parseJsonFromModel,
 } from '../_shared/estimate-schema.ts'
 import {
+  invoiceAiOutputSchema,
+  normalizeInvoiceOutput,
+} from '../_shared/invoice-schema.ts'
+import {
   buildEstimateSystemPrompt,
   buildEstimateUserMessage,
   type CompanyProfileRow,
   type CustomerInput,
 } from './prompts/estimate.v1.ts'
+import {
+  buildInvoiceSystemPrompt,
+  buildInvoiceUserMessage,
+} from './prompts/invoice.v1.ts'
 
 const FREE_QUOTA = 3
 const MODEL = 'claude-sonnet-4-6'
+const SUPPORTED_MODULES = new Set(['estimate', 'invoice'])
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -107,7 +116,9 @@ Deno.serve(async (req) => {
     const module = body.module ?? 'estimate'
     const transcript = body.transcript?.trim() ?? ''
 
-    if (module !== 'estimate') return json({ error: `Module "${module}" not supported yet` }, 400)
+    if (!SUPPORTED_MODULES.has(module)) {
+      return json({ error: `Module "${module}" not supported yet` }, 400)
+    }
     if (!transcript) return json({ error: 'transcript is required' }, 400)
 
     const admin = createClient(supabaseUrl, serviceKey)
@@ -126,55 +137,118 @@ Deno.serve(async (req) => {
       return json({ error: 'Quota exceeded', code: 'quota_exceeded' }, 402)
     }
 
-    const system = buildEstimateSystemPrompt(profile as CompanyProfileRow)
-    const userMessage = buildEstimateUserMessage(transcript, body.customer)
+    const profileRow = profile as CompanyProfileRow
+    const system =
+      module === 'invoice'
+        ? buildInvoiceSystemPrompt(profileRow)
+        : buildEstimateSystemPrompt(profileRow)
+    const userMessage =
+      module === 'invoice'
+        ? buildInvoiceUserMessage(transcript, body.customer)
+        : buildEstimateUserMessage(transcript, body.customer)
 
     let tokensIn = 0
     let tokensOut = 0
-    let parsed: ReturnType<typeof normalizeEstimateOutput>
 
     const first = await callAnthropic(anthropicKey, system, userMessage)
     tokensIn += first.tokensIn
     tokensOut += first.tokensOut
 
-    try {
-      const raw = estimateAiOutputSchema.parse(parseJsonFromModel(first.text))
+    let content: Record<string, unknown>
+    let title: string
+    let customerName: string | null
+    let customerEmail: string | null
+    let customerPhone: string | null
+    let jobAddress: string | null
+    let amount: number
+    let invoiceNumber: number | null = null
+
+    const parseEstimate = (text: string) => {
+      const raw = estimateAiOutputSchema.parse(parseJsonFromModel(text))
       const estimateNumber = `ESTIMATE #${profile.next_invoice_number ?? 1001}`
-      parsed = normalizeEstimateOutput(raw, estimateNumber)
+      return normalizeEstimateOutput(raw, estimateNumber)
+    }
+
+    const parseInvoice = async (text: string) => {
+      const raw = invoiceAiOutputSchema.parse(parseJsonFromModel(text))
+      const { data: claimed, error: claimError } = await admin.rpc('claim_next_invoice_number', {
+        p_user_id: user.id,
+      })
+      if (claimError || claimed == null) {
+        throw new Error(claimError?.message ?? 'Failed to claim invoice number')
+      }
+      const n = Number(claimed)
+      return normalizeInvoiceOutput(raw, n)
+    }
+
+    try {
+      if (module === 'invoice') {
+        const parsed = await parseInvoice(first.text)
+        content = parsed as unknown as Record<string, unknown>
+        title = parsed.title || 'Invoice'
+        customerName = parsed.customer.name || null
+        customerEmail = parsed.customer.email || null
+        customerPhone = parsed.customer.phone || null
+        jobAddress = parsed.customer.address || null
+        amount = parsed.total
+        invoiceNumber = parsed.invoice_number
+      } else {
+        const parsed = parseEstimate(first.text)
+        content = parsed as unknown as Record<string, unknown>
+        title = parsed.title || 'Estimate'
+        customerName = parsed.customer.name || null
+        customerEmail = parsed.customer.email || null
+        customerPhone = parsed.customer.phone || null
+        jobAddress = parsed.customer.address || null
+        amount = parsed.total
+      }
     } catch (e1) {
       const msg = e1 instanceof Error ? e1.message : String(e1)
       const second = await callAnthropic(anthropicKey, system, userMessage, msg)
       tokensIn += second.tokensIn
       tokensOut += second.tokensOut
       try {
-        const raw = estimateAiOutputSchema.parse(parseJsonFromModel(second.text))
-        const estimateNumber = `ESTIMATE #${profile.next_invoice_number ?? 1001}`
-        parsed = normalizeEstimateOutput(raw, estimateNumber)
+        if (module === 'invoice') {
+          const parsed = await parseInvoice(second.text)
+          content = parsed as unknown as Record<string, unknown>
+          title = parsed.title || 'Invoice'
+          customerName = parsed.customer.name || null
+          customerEmail = parsed.customer.email || null
+          customerPhone = parsed.customer.phone || null
+          jobAddress = parsed.customer.address || null
+          amount = parsed.total
+          invoiceNumber = parsed.invoice_number
+        } else {
+          const parsed = parseEstimate(second.text)
+          content = parsed as unknown as Record<string, unknown>
+          title = parsed.title || 'Estimate'
+          customerName = parsed.customer.name || null
+          customerEmail = parsed.customer.email || null
+          customerPhone = parsed.customer.phone || null
+          jobAddress = parsed.customer.address || null
+          amount = parsed.total
+        }
       } catch (e2) {
         const detail = e2 instanceof Error ? e2.message : String(e2)
         return json({ error: 'Invalid document structure from the AI', detail }, 422)
       }
     }
 
-    const content = parsed
-
-    const title = parsed.title || 'Estimate'
-    const customerName = parsed.customer.name || null
-
     const { data: document, error: insertError } = await admin
       .from('documents')
       .insert({
         user_id: user.id,
-        doc_type: 'estimate',
+        doc_type: module,
         title,
         customer_name: customerName,
-        customer_email: parsed.customer.email || null,
-        customer_phone: parsed.customer.phone || null,
-        job_address: parsed.customer.address || null,
+        customer_email: customerEmail,
+        customer_phone: customerPhone,
+        job_address: jobAddress,
         content,
         transcript,
-        amount: parsed.total,
+        amount,
         status: 'draft',
+        invoice_number: invoiceNumber,
       })
       .select()
       .single()
@@ -184,7 +258,7 @@ Deno.serve(async (req) => {
     await admin.from('usage_events').insert({
       user_id: user.id,
       event: 'doc_generated',
-      doc_type: 'estimate',
+      doc_type: module,
       tokens_in: tokensIn,
       tokens_out: tokensOut,
     })

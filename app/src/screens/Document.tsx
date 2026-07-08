@@ -13,7 +13,13 @@ import { CurrencyInput, TextInput } from '../components/AppInput'
 import { useDebouncedCallback } from '../hooks/useDebouncedCallback'
 import { useDocument, useUpdateDocument } from '../hooks/useDocuments'
 import { useProfile } from '../hooks/useProfile'
-import { companyFromProfile, getEstimateContent, lineItemFromUi, lineItemToUi } from '../lib/document-mappers'
+import {
+  companyFromProfile,
+  getEstimateContent,
+  getInvoiceContent,
+  lineItemFromUi,
+  lineItemToUi,
+} from '../lib/document-mappers'
 import { money } from '../lib/cn'
 import {
   computeLineTotal,
@@ -21,8 +27,18 @@ import {
   recalculateEstimateContent,
   type EstimateContent,
 } from '../lib/schemas/estimate'
+import {
+  formatInvoiceNumber,
+  recalculateInvoiceContent,
+  type InvoiceContent,
+} from '../lib/schemas/invoice'
 
 type Sheet = 'edit' | 'send' | 'more' | 'touchup' | null
+type DocContent = EstimateContent | InvoiceContent
+
+function isInvoiceContent(c: DocContent): c is InvoiceContent {
+  return 'doc_kind' in c && c.doc_kind === 'invoice'
+}
 
 export default function Document() {
   const { id } = useParams<{ id: string }>()
@@ -33,9 +49,10 @@ export default function Document() {
   const { data: profile } = useProfile()
   const update = useUpdateDocument(id ?? '')
 
+  const isInvoice = doc?.doc_type === 'invoice'
   const [tab, setTab] = useState('Estimate')
   const [sheet, setSheet] = useState<Sheet>(null)
-  const [content, setContent] = useState<EstimateContent | null>(null)
+  const [content, setContent] = useState<DocContent | null>(null)
   const [title, setTitle] = useState('')
   const [editing, setEditing] = useState<LineItem | null>(null)
   const [editDesc, setEditDesc] = useState('')
@@ -47,12 +64,23 @@ export default function Document() {
   useEffect(() => {
     if (!doc) return
     setTitle(doc.title ?? '')
-    const est = getEstimateContent(doc)
-    if (est) setContent(est)
+    if (doc.doc_type === 'invoice') {
+      const inv = getInvoiceContent(doc)
+      if (inv) {
+        setContent(inv)
+        setTab('Invoice')
+      }
+    } else {
+      const est = getEstimateContent(doc)
+      if (est) {
+        setContent(est)
+        setTab('Estimate')
+      }
+    }
   }, [doc])
 
   const persist = useCallback(
-    (next: EstimateContent, nextTitle?: string) => {
+    (next: DocContent, nextTitle?: string) => {
       if (!id) return
       update.mutate({
         title: nextTitle ?? title,
@@ -64,12 +92,14 @@ export default function Document() {
     [id, title, update],
   )
 
-  const debouncedPersist = useDebouncedCallback((next: EstimateContent, nextTitle?: string) => {
+  const debouncedPersist = useDebouncedCallback((next: DocContent, nextTitle?: string) => {
     persist(next, nextTitle)
   }, 800)
 
-  const applyContent = (next: EstimateContent, nextTitle?: string, immediate = false) => {
-    const recalc = recalculateEstimateContent(next)
+  const applyContent = (next: DocContent, nextTitle?: string, immediate = false) => {
+    const recalc = isInvoiceContent(next)
+      ? recalculateInvoiceContent(next)
+      : recalculateEstimateContent(next)
     setContent(recalc)
     if (immediate) persist(recalc, nextTitle)
     else debouncedPersist(recalc, nextTitle)
@@ -121,9 +151,16 @@ export default function Document() {
   }
 
   const lineItems = content.line_items.map(lineItemToUi)
-  const docNumber = content.estimate_number ?? 'ESTIMATE'
   const docDate = formatDocDate(doc.created_at)
   const customerLabel = content.customer.name || doc.customer_name || ''
+  const sendLabel = isInvoice ? 'Send invoice' : 'Send estimate'
+
+  const docNumber = isInvoiceContent(content)
+    ? formatInvoiceNumber(content.invoice_number)
+    : (content.estimate_number ?? 'ESTIMATE')
+
+  const tabs = isInvoice ? ['Invoice'] : ['Estimate', 'Scope', 'Email']
+  const primaryTab = isInvoice ? 'Invoice' : 'Estimate'
 
   return (
     <div className="flex min-h-screen flex-col bg-bone">
@@ -143,22 +180,48 @@ export default function Document() {
         <StatusPill status={doc.status as 'draft'} />
       </header>
 
-      <div className="px-4">
-        <SegmentedTabs tabs={['Estimate', 'Scope', 'Email']} value={tab} onChange={setTab} />
-      </div>
+      {!isInvoice && (
+        <div className="px-4">
+          <SegmentedTabs tabs={tabs} value={tab} onChange={setTab} />
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto p-4 pb-28">
-        {tab === 'Estimate' && (
+        {(tab === primaryTab || isInvoice) && (
           <DocShell
             company={company}
             logoSrc={company.logoSrc}
-            docType="ESTIMATE"
+            docType={isInvoice ? 'INVOICE' : 'ESTIMATE'}
             number={docNumber}
             date={docDate}
             customerName={customerLabel}
-            totals={{ subtotal: content.subtotal, taxRate: content.tax_rate, tax: content.tax, total: content.total }}
-            notes={content.notes}
-            terms={content.terms}
+            totals={{
+              subtotal: content.subtotal,
+              taxRate: content.tax_rate,
+              tax: content.tax,
+              total: content.total,
+              ...(isInvoiceContent(content)
+                ? {
+                    depositReceived: content.deposit_received,
+                    balanceDue: content.balance_due,
+                  }
+                : {}),
+            }}
+            notes={
+              isInvoiceContent(content)
+                ? [
+                    content.job_reference ? `Job ref: ${content.job_reference}` : '',
+                    content.notes,
+                    content.late_fee_note,
+                    content.payment_methods?.length
+                      ? `Payment methods: ${content.payment_methods.join(', ')}`
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join('\n')
+                : content.notes
+            }
+            terms={isInvoiceContent(content) ? content.due_terms : content.terms}
           >
             {lineItems.map((li) => (
               <LineItemRow key={li.id} item={li} onClick={() => openEdit(li)} />
@@ -167,7 +230,7 @@ export default function Document() {
           </DocShell>
         )}
 
-        {tab === 'Scope' && (
+        {!isInvoice && tab === 'Scope' && !isInvoiceContent(content) && (
           <DocShell company={company} logoSrc={company.logoSrc} docType="SCOPE OF WORK" number={docNumber} date={docDate} customerName={customerLabel}>
             <div className="space-y-4 pt-1">
               <p className="text-body text-charcoal">{content.scope_of_work.overview}</p>
@@ -181,7 +244,7 @@ export default function Document() {
           </DocShell>
         )}
 
-        {tab === 'Email' && (
+        {!isInvoice && tab === 'Email' && !isInvoiceContent(content) && (
           <div className="rounded-card border border-line bg-paper p-5 shadow-card">
             <p className="label-caps text-caption text-steel">Subject</p>
             <p className="mb-3 text-body-lg font-semibold text-charcoal">{content.customer_email.subject}</p>
@@ -222,7 +285,7 @@ export default function Document() {
         </div>
       </BottomSheet>
 
-      <BottomSheet open={sheet === 'send'} onOpenChange={(o) => setSheet(o ? 'send' : null)} title="Send estimate" subtitle={<span>{customerLabel} — <span className="font-mono" data-mono>{money(content.total)}</span></span>}>
+      <BottomSheet open={sheet === 'send'} onOpenChange={(o) => setSheet(o ? 'send' : null)} title={sendLabel} subtitle={<span>{customerLabel} — <span className="font-mono" data-mono>{money(isInvoiceContent(content) ? content.balance_due : content.total)}</span></span>}>
         <div className="space-y-2">
           <SendRow icon={<Mail size={20} strokeWidth={1.75} />} label="Email it" sub="Opens ready to send" />
           <SendRow icon={<MessageSquare size={20} strokeWidth={1.75} />} label="Text it" sub="Sends a link they can open" />

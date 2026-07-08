@@ -111,6 +111,7 @@ export const MODULES: Record<ModuleKey, ModuleConfig> = {
     ],
     optionalFields: ALL_OPTIONAL,
     photos: false,
+    bundleTabs: ['Invoice'],
   },
   contract: {
     key: 'contract',

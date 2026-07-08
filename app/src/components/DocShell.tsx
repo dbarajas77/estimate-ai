@@ -13,6 +13,9 @@ interface Totals {
   taxRate: number
   tax: number
   total: number
+  /** Invoice-only deposit / balance (Master Spec §5.5). */
+  depositReceived?: number
+  balanceDue?: number
 }
 
 interface DocShellProps {
@@ -105,6 +108,17 @@ export function DocShell({
               {money(totals.total)}
             </span>
           </div>
+          {totals.depositReceived != null && totals.depositReceived > 0 && (
+            <Row label="Deposit received" value={money(totals.depositReceived)} />
+          )}
+          {totals.balanceDue != null && (
+            <div className="mt-1 flex items-center justify-between border-t border-line pt-2">
+              <span className="font-display text-body-lg font-bold text-charcoal">BALANCE DUE</span>
+              <span className="font-mono text-section font-medium text-charcoal" data-mono>
+                {money(totals.balanceDue)}
+              </span>
+            </div>
+          )}
         </div>
       )}
 

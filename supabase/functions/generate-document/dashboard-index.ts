@@ -1,12 +1,15 @@
 /**
- * SINGLE-FILE deploy bundle for Supabase Dashboard → Edge Functions editor.
- * Paste this entire file as generate-document/index.ts (no other files needed).
+ * SINGLE-FILE deploy bundle for Supabase Dashboard / MCP deploy.
  * Secret required: ANTHROPIC_API_KEY
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1'
 import { z } from 'npm:zod@3.23.8'
 
 // ── estimate-math ──────────────────────────────────────────────────────────
+type LineItemType = 'labor' | 'material' | 'other'
+
+
+
 function roundMoney(n: number): number {
   return Math.round(n * 100) / 100
 }
@@ -25,7 +28,9 @@ function computeEstimateTotals(
   return { subtotal, tax, total }
 }
 
+
 // ── estimate-schema ────────────────────────────────────────────────────────
+
 const estimateLineItemSchema = z.object({
   description: z.string(),
   qty: z.number(),
@@ -68,7 +73,10 @@ const estimateAiOutputSchema = z.object({
 
 type EstimateAiOutput = z.infer<typeof estimateAiOutputSchema>
 
-function normalizeEstimateOutput(raw: EstimateAiOutput, estimateNumber: string) {
+function normalizeEstimateOutput(
+  raw: EstimateAiOutput,
+  estimateNumber: string,
+) {
   const line_items = raw.line_items.map((li, i) => ({
     ...li,
     id: `li-${i}`,
@@ -101,6 +109,79 @@ function parseJsonFromModel(text: string): unknown {
   const body = fence ? fence[1].trim() : trimmed
   return JSON.parse(body)
 }
+
+
+// ── invoice-schema ─────────────────────────────────────────────────────────
+
+const invoiceLineItemSchema = z.object({
+  description: z.string(),
+  qty: z.number(),
+  unit: z.string(),
+  unit_price: z.number(),
+  total: z.number(),
+  type: z.enum(['labor', 'material', 'other']),
+  estimated: z.boolean(),
+})
+
+/** AI output — invoice_number is "AUTO"; server replaces with real number. */
+const invoiceAiOutputSchema = z.object({
+  title: z.string(),
+  invoice_number: z.union([z.literal('AUTO'), z.string()]),
+  customer: z.object({
+    name: z.string(),
+    email: z.string(),
+    phone: z.string(),
+    address: z.string(),
+  }),
+  job_summary: z.string().optional().default(''),
+  line_items: z.array(invoiceLineItemSchema).min(1),
+  subtotal: z.number(),
+  tax_rate: z.number(),
+  tax: z.number(),
+  total: z.number(),
+  deposit_received: z.number(),
+  balance_due: z.number(),
+  due_terms: z.string(),
+  payment_methods: z.array(z.string()),
+  late_fee_note: z.string(),
+  job_reference: z.string(),
+  notes: z.string().optional().default(''),
+})
+
+type InvoiceAiOutput = z.infer<typeof invoiceAiOutputSchema>
+
+function normalizeInvoiceOutput(raw: InvoiceAiOutput, invoiceNumber: number) {
+  const line_items = raw.line_items.map((li, i) => ({
+    ...li,
+    id: `li-${i}`,
+    total: computeLineTotal(li.qty, li.unit_price),
+    estimated: li.estimated === true,
+  }))
+  const { subtotal, tax, total } = computeEstimateTotals(line_items, raw.tax_rate)
+  const deposit_received = roundMoney(Math.max(0, raw.deposit_received ?? 0))
+  const balance_due = roundMoney(Math.max(0, total - deposit_received))
+  return {
+    schema_v: 1 as const,
+    doc_kind: 'invoice' as const,
+    invoice_number: invoiceNumber,
+    title: raw.title,
+    customer: raw.customer,
+    job_summary: raw.job_summary ?? '',
+    line_items,
+    subtotal,
+    tax_rate: raw.tax_rate,
+    tax,
+    total,
+    deposit_received,
+    balance_due,
+    due_terms: raw.due_terms,
+    payment_methods: raw.payment_methods ?? [],
+    late_fee_note: raw.late_fee_note ?? '',
+    job_reference: raw.job_reference ?? '',
+    notes: raw.notes ?? '',
+  }
+}
+
 
 // ── estimate.v1 prompt ───────────────────────────────────────────────────
 interface CompanyProfileRow {
@@ -171,16 +252,95 @@ Return JSON matching this exact shape:
 }`
 }
 
-function buildEstimateUserMessage(transcript: string, customer?: CustomerInput): string {
+function buildEstimateUserMessage(
+  transcript: string,
+  customer?: CustomerInput,
+): string {
   const customerBlock = customer
     ? `\nOptional customer details from the form:\n${JSON.stringify(customer, null, 2)}`
     : ''
   return `Generate an ESTIMATE bundle from this spoken job description:\n\n"""${transcript}"""${customerBlock}`
 }
 
+
+// ── invoice.v1 prompt ────────────────────────────────────────────────────
+
+function buildInvoiceSystemPrompt(profile: CompanyProfileRow): string {
+  return `You are a document generator for US trade contractors. Output ONLY valid JSON — no markdown, no prose, no code fences.
+
+Company profile (use verbatim; never invent credentials):
+- Name: ${profile.company_name}
+- Trade: ${profile.trade ?? 'General'}
+- Phone: ${profile.phone ?? ''}
+- Email: ${profile.email ?? ''}
+- Service area: ${profile.service_area ?? ''}
+- License: ${profile.license_number ?? ''}
+- Insured: ${profile.insured ? 'yes' : 'no'}
+- Hourly labor rate: $${profile.hourly_rate}
+- Material markup: ${profile.markup_pct}%
+- Tax rate: ${profile.tax_rate}%
+- Payment terms: ${profile.payment_terms}
+- Payment methods: ${(profile.payment_methods ?? []).join(', ')}
+- Sign-off name: ${profile.signoff_name ?? ''}
+
+Invoice rules:
+- Set invoice_number to the string "AUTO" (server assigns the real number).
+- If the speaker gives a price, use it and set estimated: false on that line.
+- Otherwise derive from hourly rate × realistic hours + materials × markup. Set estimated: true on every AI-derived number.
+- deposit_received: use an amount spoken in the transcript (deposit already paid); otherwise 0.
+- balance_due must equal total − deposit_received (server will recompute; still include it).
+- due_terms should reflect payment terms: ${profile.payment_terms}
+- payment_methods should list the company methods: ${(profile.payment_methods ?? []).join(', ') || 'Cash, Check'}
+- late_fee_note: short optional note if transcript mentions late fees; else empty string.
+- job_reference: prior estimate/job name if spoken; else empty string.
+- Never fabricate customer info; use empty strings for unknown customer fields.
+- Tone: plain professional trade language. US units.
+- tax_rate in output must match company tax rate (${profile.tax_rate}).
+
+Return JSON matching this exact shape:
+{
+  "title": "",
+  "invoice_number": "AUTO",
+  "customer": {"name":"","email":"","phone":"","address":""},
+  "job_summary": "",
+  "line_items": [{"description":"","qty":0,"unit":"","unit_price":0,"total":0,"type":"labor|material|other","estimated":true}],
+  "subtotal":0,"tax_rate":0,"tax":0,"total":0,
+  "deposit_received":0,"balance_due":0,
+  "due_terms":"","payment_methods":[""],"late_fee_note":"","job_reference":"","notes":""
+}`
+}
+
+function buildInvoiceUserMessage(
+  transcript: string,
+  customer?: CustomerInput,
+): string {
+  const customerBlock = customer
+    ? `\nOptional customer details from the form:\n${JSON.stringify(customer, null, 2)}`
+    : ''
+  return `Generate an INVOICE from this spoken job description:\n\n"""${transcript}"""${customerBlock}`
+}
+
+
 // ── handler ────────────────────────────────────────────────────────────────
+  estimateAiOutputSchema,
+  normalizeEstimateOutput,
+  parseJsonFromModel,
+} from '../_shared/estimate-schema.ts'
+  invoiceAiOutputSchema,
+  normalizeInvoiceOutput,
+} from '../_shared/invoice-schema.ts'
+  buildEstimateSystemPrompt,
+  buildEstimateUserMessage,
+  type CompanyProfileRow,
+  type CustomerInput,
+} from './prompts/estimate.v1.ts'
+  buildInvoiceSystemPrompt,
+  buildInvoiceUserMessage,
+} from './prompts/invoice.v1.ts'
+
 const FREE_QUOTA = 3
 const MODEL = 'claude-sonnet-4-6'
+const SUPPORTED_MODULES = new Set(['estimate', 'invoice'])
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -275,7 +435,9 @@ Deno.serve(async (req) => {
     const module = body.module ?? 'estimate'
     const transcript = body.transcript?.trim() ?? ''
 
-    if (module !== 'estimate') return json({ error: `Module "${module}" not supported yet` }, 400)
+    if (!SUPPORTED_MODULES.has(module)) {
+      return json({ error: `Module "${module}" not supported yet` }, 400)
+    }
     if (!transcript) return json({ error: 'transcript is required' }, 400)
 
     const admin = createClient(supabaseUrl, serviceKey)
@@ -294,54 +456,118 @@ Deno.serve(async (req) => {
       return json({ error: 'Quota exceeded', code: 'quota_exceeded' }, 402)
     }
 
-    const system = buildEstimateSystemPrompt(profile as CompanyProfileRow)
-    const userMessage = buildEstimateUserMessage(transcript, body.customer)
+    const profileRow = profile as CompanyProfileRow
+    const system =
+      module === 'invoice'
+        ? buildInvoiceSystemPrompt(profileRow)
+        : buildEstimateSystemPrompt(profileRow)
+    const userMessage =
+      module === 'invoice'
+        ? buildInvoiceUserMessage(transcript, body.customer)
+        : buildEstimateUserMessage(transcript, body.customer)
 
     let tokensIn = 0
     let tokensOut = 0
-    let parsed: ReturnType<typeof normalizeEstimateOutput>
 
     const first = await callAnthropic(anthropicKey, system, userMessage)
     tokensIn += first.tokensIn
     tokensOut += first.tokensOut
 
-    try {
-      const raw = estimateAiOutputSchema.parse(parseJsonFromModel(first.text))
+    let content: Record<string, unknown>
+    let title: string
+    let customerName: string | null
+    let customerEmail: string | null
+    let customerPhone: string | null
+    let jobAddress: string | null
+    let amount: number
+    let invoiceNumber: number | null = null
+
+    const parseEstimate = (text: string) => {
+      const raw = estimateAiOutputSchema.parse(parseJsonFromModel(text))
       const estimateNumber = `ESTIMATE #${profile.next_invoice_number ?? 1001}`
-      parsed = normalizeEstimateOutput(raw, estimateNumber)
+      return normalizeEstimateOutput(raw, estimateNumber)
+    }
+
+    const parseInvoice = async (text: string) => {
+      const raw = invoiceAiOutputSchema.parse(parseJsonFromModel(text))
+      const { data: claimed, error: claimError } = await admin.rpc('claim_next_invoice_number', {
+        p_user_id: user.id,
+      })
+      if (claimError || claimed == null) {
+        throw new Error(claimError?.message ?? 'Failed to claim invoice number')
+      }
+      const n = Number(claimed)
+      return normalizeInvoiceOutput(raw, n)
+    }
+
+    try {
+      if (module === 'invoice') {
+        const parsed = await parseInvoice(first.text)
+        content = parsed as unknown as Record<string, unknown>
+        title = parsed.title || 'Invoice'
+        customerName = parsed.customer.name || null
+        customerEmail = parsed.customer.email || null
+        customerPhone = parsed.customer.phone || null
+        jobAddress = parsed.customer.address || null
+        amount = parsed.total
+        invoiceNumber = parsed.invoice_number
+      } else {
+        const parsed = parseEstimate(first.text)
+        content = parsed as unknown as Record<string, unknown>
+        title = parsed.title || 'Estimate'
+        customerName = parsed.customer.name || null
+        customerEmail = parsed.customer.email || null
+        customerPhone = parsed.customer.phone || null
+        jobAddress = parsed.customer.address || null
+        amount = parsed.total
+      }
     } catch (e1) {
       const msg = e1 instanceof Error ? e1.message : String(e1)
       const second = await callAnthropic(anthropicKey, system, userMessage, msg)
       tokensIn += second.tokensIn
       tokensOut += second.tokensOut
       try {
-        const raw = estimateAiOutputSchema.parse(parseJsonFromModel(second.text))
-        const estimateNumber = `ESTIMATE #${profile.next_invoice_number ?? 1001}`
-        parsed = normalizeEstimateOutput(raw, estimateNumber)
+        if (module === 'invoice') {
+          const parsed = await parseInvoice(second.text)
+          content = parsed as unknown as Record<string, unknown>
+          title = parsed.title || 'Invoice'
+          customerName = parsed.customer.name || null
+          customerEmail = parsed.customer.email || null
+          customerPhone = parsed.customer.phone || null
+          jobAddress = parsed.customer.address || null
+          amount = parsed.total
+          invoiceNumber = parsed.invoice_number
+        } else {
+          const parsed = parseEstimate(second.text)
+          content = parsed as unknown as Record<string, unknown>
+          title = parsed.title || 'Estimate'
+          customerName = parsed.customer.name || null
+          customerEmail = parsed.customer.email || null
+          customerPhone = parsed.customer.phone || null
+          jobAddress = parsed.customer.address || null
+          amount = parsed.total
+        }
       } catch (e2) {
         const detail = e2 instanceof Error ? e2.message : String(e2)
         return json({ error: 'Invalid document structure from the AI', detail }, 422)
       }
     }
 
-    const content = parsed
-    const title = parsed.title || 'Estimate'
-    const customerName = parsed.customer.name || null
-
     const { data: document, error: insertError } = await admin
       .from('documents')
       .insert({
         user_id: user.id,
-        doc_type: 'estimate',
+        doc_type: module,
         title,
         customer_name: customerName,
-        customer_email: parsed.customer.email || null,
-        customer_phone: parsed.customer.phone || null,
-        job_address: parsed.customer.address || null,
+        customer_email: customerEmail,
+        customer_phone: customerPhone,
+        job_address: jobAddress,
         content,
         transcript,
-        amount: parsed.total,
+        amount,
         status: 'draft',
+        invoice_number: invoiceNumber,
       })
       .select()
       .single()
@@ -351,7 +577,7 @@ Deno.serve(async (req) => {
     await admin.from('usage_events').insert({
       user_id: user.id,
       event: 'doc_generated',
-      doc_type: 'estimate',
+      doc_type: module,
       tokens_in: tokensIn,
       tokens_out: tokensOut,
     })
@@ -370,3 +596,4 @@ Deno.serve(async (req) => {
     return json({ error: message }, 500)
   }
 })
+

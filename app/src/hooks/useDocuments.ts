@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import type { EstimateContent } from '../lib/schemas/estimate'
+import type { InvoiceContent } from '../lib/schemas/invoice'
 import { supabase } from '../lib/supabase'
+
+export type DocumentContent = EstimateContent | InvoiceContent
 
 export interface DocumentRow {
   id: string
@@ -12,10 +15,11 @@ export interface DocumentRow {
   customer_email: string | null
   customer_phone: string | null
   job_address: string | null
-  content: EstimateContent
+  content: DocumentContent
   transcript: string | null
   amount: number | null
   status: string
+  invoice_number: number | null
   created_at: string
   updated_at: string
 }
@@ -64,7 +68,7 @@ export function useUpdateDocument(id: string) {
   return useMutation({
     mutationFn: async (patch: {
       title?: string
-      content?: EstimateContent
+      content?: DocumentContent
       amount?: number
       customer_name?: string | null
     }) => {

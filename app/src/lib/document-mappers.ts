@@ -1,5 +1,6 @@
 import type { LineItem } from '../components/LineItemRow'
 import type { EstimateContent, EstimateLineItem } from './schemas/estimate'
+import type { InvoiceContent } from './schemas/invoice'
 
 export function lineItemToUi(li: EstimateLineItem, index: number): LineItem {
   return {
@@ -44,7 +45,15 @@ export function companyFromProfile(profile: {
 }
 
 export function getEstimateContent(doc: { content: unknown }): EstimateContent | null {
-  const c = doc.content as EstimateContent
+  const c = doc.content as EstimateContent & { doc_kind?: string }
   if (!c || c.schema_v !== 1 || !c.line_items) return null
+  if (c.doc_kind === 'invoice') return null
+  if (!('scope_of_work' in c) || !('customer_email' in c)) return null
+  return c as EstimateContent
+}
+
+export function getInvoiceContent(doc: { content: unknown }): InvoiceContent | null {
+  const c = doc.content as InvoiceContent
+  if (!c || c.schema_v !== 1 || c.doc_kind !== 'invoice' || !c.line_items) return null
   return c
 }

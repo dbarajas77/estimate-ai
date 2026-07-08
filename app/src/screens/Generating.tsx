@@ -48,7 +48,9 @@ export default function Generating() {
       if (ran.current) return
       ran.current = true
       try {
-        if (module !== 'estimate') throw new Error('Only estimates are supported in this release.')
+        if (module !== 'estimate' && module !== 'invoice') {
+          throw new Error('Only estimates and invoices are supported in this release.')
+        }
         const { document } = await generateDocument(module, transcript, customer)
         clearCaptureDraft()
         await qc.invalidateQueries({ queryKey: documentsQueryKey })
